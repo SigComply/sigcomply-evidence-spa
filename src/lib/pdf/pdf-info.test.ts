@@ -69,4 +69,10 @@ describe("joinTextRuns", () => {
       squashText("I confirm all acknowledged it. Accepted: YES"),
     );
   });
+
+  it("matches a real hyphen that fell at a line end", () => {
+    expect(joinTextRuns(["run by a third-", "party provider"])).toContain(
+      squashText("run by a third-party provider"),
+    );
+  });
 });

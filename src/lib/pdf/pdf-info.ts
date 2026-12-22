@@ -210,14 +210,15 @@ export function readPdfTextRuns(bytes: ArrayBuffer | Uint8Array): string[] {
 
 /**
  * Text runs joined with line breaks undone, for "the body contains X"
- * checks: @react-pdf wraps and hyphenates long text across runs, so this
- * drops a run's trailing hyphen and all whitespace. Pass the expected text
- * through `squashText` before comparing.
+ * checks: @react-pdf wraps and hyphenates long text across runs. A run's
+ * trailing hyphen is either a break hyphen or a real one ("third-party")
+ * that fell at a line end, so `squashText` drops every hyphen and all
+ * whitespace. Pass the expected text through `squashText` before comparing.
  */
 export function joinTextRuns(runs: string[]): string {
-  return squashText(runs.map((r) => r.replace(/-$/, "")).join(""));
+  return squashText(runs.join(""));
 }
 
 export function squashText(s: string): string {
-  return s.replace(/\s+/g, "");
+  return s.replace(/[\s-]+/g, "");
 }
