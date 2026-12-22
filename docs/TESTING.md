@@ -142,6 +142,25 @@ To refresh them, for example when a spec needs a new entry: `npm run fetch-catal
 `PATH`), then `cp public/data/catalogs/*.json e2e/fixtures/catalogs/`, update the specs that name
 entries, and run the gate.
 
+## When the CLI adds a service or manual entry
+
+- A new automated source: nothing to do here.
+- A new manual entry: nothing to do here. The next deploy (any push that deploys, the daily run or
+  `workflow_dispatch`) regenerates the catalogs from the latest CLI release
+  (`scripts/fetch-catalogs.ts`, run by `prebuild`), so the entry's form appears then.
+- A change to the catalog, period or envelope shape: refresh the goldens with
+  `npm run check:goldens -- --copy` (needs `sigcomply-cli` checked out next to this repo), as in
+  "CLI golden fixtures". Push this repo before the CLI, so the SPA accepts both shapes, then redeploy
+  it after the CLI release so the catalogs come from that release.
+
+The `cross-repo-testing` skill has the full checklist for adding a service.
+
+## Credentials
+
+The SPA's tests need no test account and no secret. Its only CI secret is `GITHUB_TOKEN`. Never add
+a test account or a secret to this repo. Test-account credentials are managed in the private GitHub
+E2E repo; the `cross-repo-testing` skill, "Test accounts and credentials", says where and how.
+
 ## Coverage
 
 `npm run test:coverage` enforces floors on `src/lib/**`, `src/config/**` and `src/hooks/**`
@@ -271,8 +290,12 @@ another session fails fast instead of testing someone else's build.
 - Time: `page.clock.setFixedTime(...)` pins the period. The config sets `timezoneId: "UTC"`; a
   spec that proves the period ignores the browser's zone overrides it with `test.use`. No sleeps: wait on locators, `waitForEvent("download")` or `waitForResponse`.
 - Config overrides: `page.route("**/config.json", ...)`.
-- `e2e/*.live.spec.ts` run only under `playwright.live.config.ts`, against the live site.
-  `e2e/form-links.live.spec.ts` opens every form link in the file `E2E_FORM_LINKS` names and
+- `e2e/*.live.spec.ts` run only under `playwright.live.config.ts` (`npm run test:e2e:live`),
+  against the live site. The `smoke` job in `deploy.yml` runs them after each deploy, with
+  `E2E_LIVE_URL` set to the deploy job's `page_url`. Without `E2E_LIVE_URL`, the config targets
+  the public Pages URL in `playwright.live.config.ts`. A value you set must end with a slash.
+  `e2e/smoke.live.spec.ts` checks that home loads a catalog and that `/verify` verifies a CLI
+  envelope. `e2e/form-links.live.spec.ts` opens every form link in the file `E2E_FORM_LINKS` names and
   checks that each starts with the live URL, shows a form (not a "not found" page) and shows the
   upload folder of the entry in the link. Without the variable it skips locally and fails in CI.
   To run it locally, with `sigcomply` on `PATH`:

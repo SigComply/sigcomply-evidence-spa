@@ -5,8 +5,10 @@ it if it exists; it adds to and overrides this file. @AGENTS.local.md
 
 SigComply runs in the customer's GitHub or GitLab pipeline (the `sigcomply-cli` repo), checks
 cloud and SaaS configuration against SOC 2 and ISO 27001, and signs the evidence into storage the
-customer owns. For the product and the other repos, read the workspace `../AGENTS.md` if it
-exists (it is machine-local; this repo must not depend on it).
+customer owns. The CLI sends per-policy counts to SigComply Cloud (the private Rails dashboard).
+This SPA has no backend and sends nothing to SigComply Cloud or anywhere else. For the other repos,
+how they test the product together, contracts and push order, read the `cross-repo-testing` skill
+(`.claude/skills/cross-repo-testing/SKILL.md`).
 
 ## How work happens here
 
