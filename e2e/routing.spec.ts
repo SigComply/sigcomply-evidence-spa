@@ -163,6 +163,10 @@ test("the built page's Content-Security-Policy keeps fetches on the app's origin
     ),
   );
   expect(blocked).toBe("blocked");
+  // WebKit can report the violation event after the call returns.
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { __csp: string[] }).__csp.length))
+    .toBeGreaterThan(0);
   const violations = await page.evaluate(() => (globalThis as unknown as { __csp: string[] }).__csp.splice(0));
   expect(violations).toEqual([expect.stringMatching(/^connect-src https:\/\/example\.invalid/)]);
 });
@@ -184,6 +188,10 @@ test("the built page refuses strings in HTML sinks (Trusted Types)", async ({ pa
     }
   });
   expect(outcome).toBe("TypeError");
+  // WebKit can report the violation event after the call returns.
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { __csp: string[] }).__csp.length))
+    .toBeGreaterThan(0);
   const violations = await page.evaluate(() => (globalThis as unknown as { __csp: string[] }).__csp.splice(0));
   expect(violations).toEqual([expect.stringMatching(/^require-trusted-types-for/)]);
 });
