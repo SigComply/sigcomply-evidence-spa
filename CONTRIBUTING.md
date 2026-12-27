@@ -65,4 +65,4 @@ it in a browser (`npm run dev`).
 The catalog JSON, upload path, period keys, `EvidenceEnvelope` shape, canonical JSON, and signature
 scheme are shared with [`sigcomply-cli`](https://github.com/SigComply/sigcomply-cli). A change to
 one of them needs the matching CLI change. The table in
-[`AGENTS.md`](./AGENTS.md#contracts-with-sigcomply-cli) lists the files on each side.
+[`docs/CONTRACTS.md`](./docs/CONTRACTS.md) lists the files on each side.

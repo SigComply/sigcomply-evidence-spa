@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 // (scripts/collect-form-links.ts writes them; deploy.yml's build job runs it
 // and the smoke job hands the file over as E2E_FORM_LINKS). Proves the CLI's
 // hardcoded links (manualcatalog.FormURL) land on the right form on the live
-// site: the "Form deep link" contract in AGENTS.md.
+// site: the "Form deep link" contract in docs/CONTRACTS.md.
 
 const linksFile = process.env.E2E_FORM_LINKS;
 

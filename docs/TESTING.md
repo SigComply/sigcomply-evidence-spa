@@ -14,11 +14,14 @@ Test strategy for the Manual Evidence SPA. Read this before adding or changing t
   coverage goes up; never lower one to get green.
 - **Component tests:** `jsdom`, `@testing-library/react` and `@testing-library/user-event`.
 - **E2E:** `@playwright/test`, Chromium and WebKit projects (`playwright.config.ts`).
-- **Node:** 24.22.2 (`.nvmrc`; `engines` plus `.npmrc` `engine-strict=true` make `npm ci` fail on
-  Node older than 24.22 or npm older than 11.18). Vitest 5 does not support Node 23: two `/verify` component tests fail there with
-  misleading "element not found" errors. So Vitest's `globalSetup`
-  (`scripts/vitest-node-check.ts`) stops any run on a Node older than `.nvmrc` with
-  `Node >=24 required (see .nvmrc)`.
+- **Node:** the version in `.nvmrc`. An older major makes component tests fail with misleading
+  "element not found" errors, so Vitest's `globalSetup` (`scripts/vitest-node-check.ts`) stops a run
+  whose Node major is older than `.nvmrc`'s. It doesn't compare minor versions; `npm ci` does
+  (`engines` in `package.json`).
+- **tsx:** it ignores the root `tsconfig.json` for `src/` files (that file lists none), so a script
+  that imports `src/` runs with `--tsconfig tsconfig.app.json` for the `@/` alias and JSX. The npm
+  scripts do. Where a sandbox blocks the `tsx` command (`listen EPERM`), run
+  `TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx scripts/<name>.ts <args>`.
 
 ## Commands
 
@@ -32,8 +35,7 @@ npx playwright test e2e/verify.spec.ts --project=chromium   # one spec, one brow
 ```
 
 `npm run test:coverage` and `npm run test:e2e` are part of the gate in
-[WORKFLOW.md → Gate](WORKFLOW.md#gate-run-before-every-commit). CI runs them on every push
-(`ci.yml`) and again before every deploy (`deploy.yml`).
+[WORKFLOW.md → Gate](WORKFLOW.md#gate-run-before-every-commit).
 
 ## Layout
 
@@ -41,51 +43,19 @@ Tests are **colocated** next to the code they cover: `foo.ts` → `foo.test.ts` 
 `Foo.test.tsx`) in the same directory. Test fixtures live in a sibling `__fixtures__/` directory.
 Shared component-test helpers live in `src/test/`.
 
-```
-scripts/
-  fetch-catalogs.ts       fetch-catalogs.test.ts   ← validate + filter, fixed point on public/data/catalogs, CLI catalog goldens
-  check-goldens.sh                                 ← diffs the CLI goldens against a sigcomply-cli checkout
-src/config/
-  runtime.ts              runtime.test.ts   ← CLI default prefix, config.json fallback matrix
-src/hooks/
-  useCatalog.ts           useCatalog.test.ts      (jsdom)
-src/pages/                                        (jsdom, testing-library)
-  Dashboard.tsx           Dashboard.test.tsx      ← picker, stored framework, storage that throws
-  EvidenceForm.tsx        EvidenceForm.test.tsx   ← submit flow, validation, upload path
-  Verify.tsx              Verify.test.tsx         ← valid / tampered / bignum / PDF match verdicts
-src/types/
-  envelope.ts             envelope.test.ts        ← isEvidenceEnvelope negatives
-src/lib/
-  catalog-validate.ts     catalog-validate.test.ts ← catalog shape, run by fetch-catalogs (pinned catalogs)
-  evidence-form.ts        evidence-form.test.ts   ← validation and form → PdfInput mapping
-  local-prefs.ts          local-prefs.test.ts     ← localStorage that throws or is missing
-  device-memory.ts        device-memory.test.ts
-  period.ts               period.test.ts
-  storage-path.ts         storage-path.test.ts
-                          period-golden.test.ts   ← period.ts + storage-path.ts against the CLI periods golden
-  __fixtures__/golden/                            ← CLI goldens: periods.json, <framework>_golden.json
-  pdf/
-    metadata.ts           metadata.test.ts        ← the keywords contract string
-    render.tsx            render.test.tsx         ← real PDF in Node: Info keywords, body text, checkbox marks
-    pdf-info.ts           pdf-info.test.ts        ← reads Info strings and body text runs for the tests
-                          shipped-catalogs.test.ts ← every entry in public/data/catalogs renders a full PDF
-  verification/
-    canonical.ts          canonical.test.ts
-    verify.ts             verify.test.ts    ← plus bad base64, key/signature length, no Ed25519
-    manual.ts             manual.test.ts    ← manual-record hashes and fan-out member verdicts
-    parse-envelope.ts     parse-envelope.test.ts ← JSON errors, shape, format_version, raw text kept
-                          golden.test.ts    ← every CLI golden envelope and manual PDF
-    __fixtures__/
-      golden/                                 ← CLI golden envelopes, canonical bytes and PDFs
-      sample-envelope-v1.json                 ← CLI-produced envelope (automated flow)
-      sample-envelope-v1-manual.json          ← CLI-produced envelope (manual flow)
-      sample-envelope-v1-fanout.json          ← CLI-produced fan-out envelope (4 vendors under `instances`)
-      sample-envelope-v1-fanout.<vendor>.pdf  ← the PDFs uploaded to two of those vendors' folders
-      sample-envelope-v1.canonical.txt        ← CLI reference canonical bytes (the contract)
-      sample-envelope-v1-bignum.json          ← CLI-produced envelope, payload carries int64-max + epoch-nanos
-      sample-envelope-v1-bignum.canonical.txt ← CLI reference canonical bytes for the bignum envelope
-      cli-run/                                ← run folder with a manifest.json written by the CLI's Go code
-```
+Playwright specs live in `e2e/`.
+
+The CLI-produced envelopes and PDFs outside `golden/`, in `src/lib/verification/__fixtures__/`:
+
+| Fixture | What it is |
+|---|---|
+| `sample-envelope-v1.json`, `sample-envelope-v1.canonical.txt` | An automated-flow envelope and the CLI's canonical bytes for it |
+| `sample-envelope-v1-manual.json` | A manual-flow envelope |
+| `sample-envelope-v1-fanout.json`, `sample-envelope-v1-fanout.<vendor>.pdf` | A fan-out envelope (vendors under `instances`) and the PDFs uploaded to two of those vendors' folders |
+| `sample-envelope-v1-bignum.json`, `sample-envelope-v1-bignum.canonical.txt` | An envelope whose payload carries int64-max and epoch-nanos, and its canonical bytes |
+| `cli-run/` | A run folder with a `manifest.json` written by the CLI's Go code |
+
+They come from real CLI output. Never edit them by hand.
 
 The `-bignum` fixtures pin the **large-integer contract**: import them with `?raw` (never as a
 JSON module — that would round the 64-bit ints through float64 before the test sees them), parse via
@@ -97,7 +67,8 @@ keeps the original source text.
 ## CLI golden fixtures
 
 The CLI generates golden files for the contracts this app shares with it, and this repo keeps
-byte-for-byte copies. The README in each `golden/` folder names the CLI source.
+byte-for-byte copies. The README in each `golden/` folder names the CLI source and the test that
+reads it. Never edit a golden by hand.
 
 | Golden | Here | Test |
 |---|---|---|
@@ -181,7 +152,7 @@ load-bearing tests in the repo:
   byte-for-byte against `__fixtures__/sample-envelope-v1.canonical.txt`, which was produced by the Go
   signer. **This byte-equality is the contract.** If canonicalization drifts on either side, `/verify`
   silently rejects valid signatures — keep `canonical.ts` and the CLI's `internal/sign` in lockstep
-  (see [AGENTS.md → Contracts](../AGENTS.md#contracts-with-sigcomply-cli)).
+  (see [CONTRACTS.md](CONTRACTS.md)).
 - **`verify.test.ts`** exercises `verifyEnvelopeSignature()` against real CLI-written envelope
   fixtures (both automated and manual flows) and tampered clones (flipped signature, mutated records)
   to confirm valid→valid and tampered→invalid, and that the signed bytes never include the `signature`
@@ -190,10 +161,12 @@ load-bearing tests in the repo:
 **Web Crypto note:** `verify.ts` uses `crypto.subtle` with the `Ed25519` algorithm. This works in the
 Node version the tests run under without any polyfill — do **not** add
 `tweetnacl`/`noble-ed25519` to make tests pass. Browser-support gating lives in `verify.ts`
-(`WebCryptoUnsupportedError`); `verify.test.ts` covers it by stubbing `crypto` and `importKey`.
+(`WebCryptoUnsupportedError`, shown as an upgrade message); `verify.test.ts` covers it by stubbing
+`crypto` and `importKey`. Ed25519 in Web Crypto is on by default from Chrome 137, Safari 17 and
+Firefox 129.
 
 Security guards outside the crypto files: `scripts/csp.test.ts` pins the exact CSP,
-`scripts/eslint-rules.test.ts` checks every security lint rule still fires, and
+`scripts/eslint-rules.test.ts` checks every security lint rule in `eslint.config.js` still fires, and
 `scripts/verify-envelopes.test.ts` covers a file named `constructor` and a signed `evidence_id`
 of `../secret`.
 
@@ -217,8 +190,7 @@ Both E2E repos run `scripts/verify-envelopes.ts` on the vault a real CLI run wro
 E2E release gate also makes its manual evidence with `scripts/render-evidence-pdf.ts`. Neither
 needs a browser. They import the same
 `src/lib/` modules the pages use; keep it that way, or the E2E check stops proving what `/verify`
-and the form do. Run them through the npm scripts (or `npx tsx --tsconfig tsconfig.app.json …`):
-`tsx` needs that file for the `@/` alias and JSX. Relative paths resolve against the caller's
+and the form do. Run them through the npm scripts. Relative paths resolve against the caller's
 directory, so `npm --prefix <spa> run verify-envelopes -- ./vault` works from another checkout.
 
 `verify-envelopes <dir> [--require-attachments] [--no-manifest] [--public-key <base64>]` checks
@@ -244,7 +216,9 @@ signed, and that each envelope is intact. It does not prove the CLI signed anyth
 travel in the files, so whoever can write the vault can rewrite a run and re-sign it.
 Write-once storage is what stops that (CLI `SECURITY.md`).
 
-`render-evidence-pdf` takes the period from `completed_at` in UTC, like the form and the CLI. It rejects input with an unknown field or a wrong type, a `framework`
+`npm run render-evidence-pdf -- --input <json> --out <pdf>` writes the form's PDF from JSON
+(examples in `scripts/examples/`) and prints the upload path. It takes the period from `completed_at` in UTC, like the form and the CLI. It
+rejects input with an unknown field or a wrong type, a `framework`
 that doesn't match `FRAMEWORK_PATTERN` (`^[a-z0-9][a-z0-9_-]*$`) or (without `catalog`) isn't in `public/config.json`, notes for items the
 entry doesn't have, and a `period` that doesn't match the entry's frequency (`2026-05-15`,
 `2026-W20`, `2026-05`, `2026-Q2`, `2026`).
@@ -265,7 +239,8 @@ also copies `index.html` to `404.html` as `deploy.yml` does) and serves it with
 answers `404.html` with status 404, so deep links boot the app through the 404 page and a missing
 catalog is a real 404. Set `E2E_DIST=dist` to test an existing Pages build instead (deploy does,
 after `npm run build`). Port 4791 (`E2E_PORT`); the server is never reused, so a port held by
-another session fails fast instead of testing someone else's build.
+another session fails fast instead of testing someone else's build. If it is taken, wait or set
+`E2E_PORT`.
 
 - Specs:
   - `e2e/form.spec.ts`: form → `evidence.pdf` download, keywords, PDF body and checkbox marks,
@@ -279,6 +254,8 @@ another session fails fast instead of testing someone else's build.
   - `e2e/dashboard.spec.ts`: search, filter chips, Clear all, the row copy button and
     `show_upload_path`, Esc on the picker. It serves its own catalog because the pinned ones are
     too uniform to filter.
+  - Specs that name catalog entries pin the catalogs with `pinCatalogs`; the others use the built
+    ones.
 - `e2e/fixtures.ts` exports `test` with automatic checks that no request leaves the app's
   origin, that every same-origin request the app makes (not page loads) is one of its own files
   (`assets/`, `favicon.svg`, `config.json`, `data/catalogs/<slug>.json`), that `config.json` is
@@ -299,8 +276,10 @@ another session fails fast instead of testing someone else's build.
   checks that each starts with the live URL, shows a form (not a "not found" page) and shows the
   upload folder of the entry in the link. Without the variable it skips locally and fails in CI.
   To run it locally, with `sigcomply` on `PATH`:
-  `npm run collect-form-links -- --out /tmp/form-links.json`, then
-  `E2E_FORM_LINKS=/tmp/form-links.json npm run test:e2e:live`.
+  `npm run collect-form-links -- --out "${TMPDIR:-/tmp}/form-links.json"`, then
+  `E2E_FORM_LINKS="${TMPDIR:-/tmp}/form-links.json" npm run test:e2e:live`. `collect-form-links`
+  runs `sigcomply check` in an empty offline project per framework and writes every form link it
+  prints.
 - Failures keep a trace in `test-results/`: `npx playwright show-trace <zip>`.
 
 ## Component tests
