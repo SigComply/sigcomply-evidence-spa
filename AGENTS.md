@@ -250,8 +250,11 @@ older). `npm ci` on an older Node or npm fails with `EBADENGINE`/`notsup`; that 
 
 - Age gate: `.npmrc` `min-release-age=7` makes npm refuse any version published less than 7 days
   ago (`ETARGET ... with a date before ...`). Dependabot's `cooldown` uses the same 7 days (30 for
-  majors), so its PRs never propose a version npm refuses. For a deliberate same-week security fix,
-  bypass once: `npm install --min-release-age=0 <pkg>@<version>`, and say why in the commit.
+  majors), so its PRs never propose a version npm refuses. A fix for a published
+  advisory may skip the wait without asking, under the age rule in the `review-security` skill:
+  `npm install --min-release-age-exclude=<pkg> <pkg>@<version>`, which exempts only that package.
+  For a transitive one, use `npm update` with the same flag, or an `overrides` entry (`npm install`
+  would add it to `package.json`). Check the lockfile diff and name the advisory in the commit.
 - No git or URL dependencies: `allow-git=none`, `allow-remote=none`.
 - Install scripts: `strict-allow-scripts=true` fails the install when a dependency has an install
   script that `allowScripts` in `package.json` doesn't list. `esbuild` and `fsevents` are denied
